@@ -1,0 +1,242 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Relay — Integration studio</title>
+    <link rel="icon" href="/logo.svg" />
+    <link
+      rel="preload"
+      href="/inter.woff2"
+      as="font"
+      type="font/woff2"
+      crossorigin
+    />
+    <link rel="stylesheet" href="/style.css" />
+    <script defer src="/prism.js" data-manual></script>
+    <script defer src="/typescript.js"></script>
+    <script defer src="/python.js"></script>
+    <script defer src="/yaml.js"></script>
+    <script defer src="/json.js"></script>
+    <script defer src="/zip.js"></script>
+    <script defer src="/app.js"></script>
+  </head>
+  <body>
+    <header>
+      <nav class="wrap">
+        <a href="/" class="brand"
+          ><img src="/logo.svg" width="33" height="33" alt="" />Relay</a
+        >
+        <div class="divider"></div>
+        <button class="nav active" id="studio">
+          <i data-i="panels-top-left"></i>Studio
+        </button>
+        <button class="nav" id="history">
+          <i data-i="history"></i>History
+        </button>
+        <span class="grow"></span>
+        <button class="nav" id="docs"><i data-i="book-open"></i>Docs</button>
+        <div class="divider end"></div>
+        <button class="mode" id="mode">
+          <span class="dot"></span><span id="modeText">Local mode</span
+          ><i data-i="chevron-down"></i>
+        </button>
+      </nav>
+    </header>
+    <main class="wrap">
+      <section class="intro">
+        <div>
+          <h1>Integration studio</h1>
+          <p>
+            Turn API documentation into typed SDKs, auth handlers, and
+            integration tests.
+          </p>
+        </div>
+        <img src="/flow.svg" alt="" />
+      </section>
+      <div class="workspace">
+        <section class="panel sourcePanel" aria-label="API documentation">
+          <div class="head">
+            <span class="tile"><i data-i="file-code-2"></i></span>
+            <h2>API documentation</h2>
+            <div class="grow"></div>
+            <div class="relative">
+              <button id="examples" aria-expanded="false" class="textButton">
+                Examples <i data-i="chevron-down"></i>
+              </button>
+              <div class="menu" id="examplesMenu" hidden>
+                <button data-example="orbit.yaml">
+                  Orbit API <small>YAML</small>
+                </button>
+                <button data-example="catalog.json">
+                  Catalog API <small>JSON</small>
+                </button>
+                <button data-example="weather.md">
+                  Weather API <small>Markdown</small>
+                </button>
+              </div>
+            </div>
+          </div>
+          <div class="sourceBody">
+            <div class="segments">
+              <button class="selected" id="paste">
+                <i data-i="clipboard-paste"></i>Paste text
+              </button>
+              <button id="upload"><i data-i="upload"></i>Upload file</button>
+              <button id="url"><i data-i="link-2"></i>From URL</button>
+            </div>
+            <input
+              type="file"
+              id="file"
+              hidden
+              accept=".yaml,.yml,.json,.txt,.md"
+            />
+            <div class="edit" id="sourceBox">
+              <div class="editor">
+                <pre class="numbers" id="gutter" aria-hidden="true"></pre>
+                <div class="layers">
+                  <pre id="syntax" aria-hidden="true"></pre>
+                  <textarea
+                    id="source"
+                    placeholder="Paste OpenAPI JSON, YAML, or Markdown here…"
+                    aria-label="API source text"
+                    autocomplete="off"
+                    autocorrect="off"
+                    autocapitalize="off"
+                    spellcheck="false"
+                    wrap="off"
+                  ></textarea>
+                </div>
+              </div>
+              <div class="editFoot">
+                <span id="format"></span><span class="grow"></span>
+                <button
+                  class="icon"
+                  id="clear"
+                  title="Clear source"
+                  aria-label="Clear source"
+                >
+                  <i data-i="trash-2"></i>
+                </button>
+                <button
+                  class="icon expand"
+                  title="Expand source"
+                  aria-label="Expand source"
+                >
+                  <i data-i="maximize-2"></i>
+                </button>
+              </div>
+            </div>
+            <div class="config">
+              <label
+                >SDK language
+                <span class="control"
+                  ><span class="ts" id="langIcon">TS</span
+                  ><select id="language">
+                    <option value="typescript">TypeScript</option>
+                    <option value="python">Python</option></select
+                  ><i data-i="chevron-down"></i
+                ></span>
+              </label>
+              <label
+                >Authentication
+                <span class="control"
+                  ><i data-i="shield-check"></i
+                  ><select id="auth">
+                    <option value="auto">Auto-detect</option>
+                    <option value="bearer">Bearer token</option>
+                    <option value="apiKey">API key</option>
+                    <option value="basic">Basic auth</option>
+                    <option value="none">None</option></select
+                  ><i data-i="chevron-down"></i
+                ></span>
+              </label>
+            </div>
+            <label hidden id="keyLabel"
+              >API key header<input
+                id="keyName"
+                type="text"
+                value="X-API-Key"
+                maxlength="100"
+            /></label>
+            <button id="generate" class="primary">
+              <i data-i="sparkles"></i><span>Generate integration</span
+              ><kbd>Ctrl ↵</kbd>
+            </button>
+          </div>
+        </section>
+        <section class="panel outputPanel" aria-label="Generated output">
+          <div class="head">
+            <span class="tile"><i data-i="layers-3"></i></span>
+            <h2>Generated output</h2>
+            <div class="grow"></div>
+            <button class="download" id="download" disabled>
+              <i data-i="download"></i>Download ZIP
+            </button>
+          </div>
+          <div class="tabs">
+            <button class="selected" data-tab="client">
+              <i data-i="code-xml"></i>SDK
+            </button>
+            <button data-tab="auth"><i data-i="shield-check"></i>Auth</button>
+            <button data-tab="test"><i data-i="flask-conical"></i>Tests</button>
+            <button data-tab="all">
+              <i data-i="folder-closed"></i>All files<span id="count"></span>
+            </button>
+          </div>
+          <div class="outputContent">
+            <div class="fileList" hidden></div>
+            <div id="viewer">
+              <div class="toolbar">
+                <div class="relative">
+                  <button id="filename" aria-expanded="false">Loading…</button>
+                  <div class="menu" id="fileMenu" hidden></div>
+                </div>
+                <span class="grow"></span>
+                <button
+                  class="icon"
+                  id="copy"
+                  title="Copy file"
+                  aria-label="Copy file"
+                >
+                  <i data-i="copy"></i>
+                </button>
+                <button
+                  class="icon expand"
+                  title="Expand file"
+                  aria-label="Expand file"
+                >
+                  <i data-i="maximize-2"></i>
+                </button>
+              </div>
+              <div id="codeScroll" tabindex="0">
+                <pre class="numbers" aria-hidden="true" id="codeNumbers"></pre>
+                <pre id="code"></pre>
+              </div>
+            </div>
+            <div id="empty" hidden>
+              <i data-i="square-terminal"></i>
+              <h3>Ready to generate</h3>
+              <p>
+                Add documentation and generate an integration to preview your
+                files.
+              </p>
+            </div>
+          </div>
+          <div class="status" id="status" aria-live="polite"></div>
+        </section>
+      </div>
+    </main>
+    <dialog id="modal" aria-labelledby="modalTitle">
+      <div class="modalHead">
+        <h2 id="modalTitle"></h2>
+        <span class="grow"></span
+        ><button id="close" class="icon" aria-label="Close">
+          <i data-i="x"></i>
+        </button>
+      </div>
+      <div id="modalBody"></div>
+    </dialog>
+    <div role="status" id="toast" hidden></div>
+  </body>
+</html>

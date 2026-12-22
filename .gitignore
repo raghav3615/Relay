@@ -1,0 +1,10 @@
+node_modules/
+.env
+output/
+.playwright-cli/
+*.log
+__pycache__/
+*.pyc
+dist/
+.github/
+test/
