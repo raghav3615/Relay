@@ -1,8 +1,13 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-theme="dark">
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta
+      name="description"
+      content="Generate typed TypeScript and Python SDKs, authentication handlers, and HTTP integration tests from API documentation."
+    />
+    <script src="/theme.js"></script>
     <title>Relay — Integration studio</title>
     <link rel="icon" href="/logo.svg" />
     <link
@@ -24,7 +29,7 @@
   <body>
     <header>
       <nav class="wrap">
-        <a href="/" class="brand"
+        <a href="/" class="brand" aria-label="Relay home"
           ><img src="/logo.svg" width="33" height="33" alt="" />Relay</a
         >
         <div class="divider"></div>
@@ -36,6 +41,7 @@
         </button>
         <span class="grow"></span>
         <button class="nav" id="docs"><i data-i="book-open"></i>Docs</button>
+        <button class="icon" id="theme" aria-label="Switch theme"></button>
         <div class="divider end"></div>
         <button class="mode" id="mode">
           <span class="dot"></span><span id="modeText">Local mode</span
@@ -52,17 +58,17 @@
             integration tests.
           </p>
         </div>
-        <img src="/flow.svg" alt="" />
+        <img class="wave" src="/flow.svg" alt="" />
       </section>
       <div class="workspace">
         <section class="panel sourcePanel" aria-label="API documentation">
           <div class="head">
             <span class="tile"><i data-i="file-code-2"></i></span>
-            <h2>API documentation</h2>
+            <h2>API source</h2>
             <div class="grow"></div>
             <div class="relative">
               <button id="examples" aria-expanded="false" class="textButton">
-                Examples <i data-i="chevron-down"></i>
+                <i data-i="layers-3"></i>Examples <i data-i="chevron-down"></i>
               </button>
               <div class="menu" id="examplesMenu" hidden>
                 <button data-example="orbit.yaml">
@@ -78,7 +84,7 @@
             </div>
           </div>
           <div class="sourceBody">
-            <div class="segments">
+            <div class="tabs segments">
               <button class="selected" id="paste">
                 <i data-i="clipboard-paste"></i>Paste text
               </button>
@@ -98,6 +104,7 @@
                   <pre id="syntax" aria-hidden="true"></pre>
                   <textarea
                     id="source"
+                    maxlength="1000000"
                     placeholder="Paste OpenAPI JSON, YAML, or Markdown here…"
                     aria-label="API source text"
                     autocomplete="off"
@@ -108,7 +115,7 @@
                   ></textarea>
                 </div>
               </div>
-              <div class="editFoot">
+              <div class="toolbar editFoot">
                 <span id="format"></span><span class="grow"></span>
                 <button
                   class="icon"
@@ -131,7 +138,7 @@
               <label
                 >SDK language
                 <span class="control"
-                  ><span class="ts" id="langIcon">TS</span
+                  ><span class="ts" id="langIcon" aria-hidden="true">TS</span
                   ><select id="language">
                     <option value="typescript">TypeScript</option>
                     <option value="python">Python</option></select
@@ -160,28 +167,29 @@
                 maxlength="100"
             /></label>
             <button id="generate" class="primary">
-              <i data-i="sparkles"></i><span>Generate integration</span
+              <i data-i="sparkles"></i><span>Generate SDK</span
               ><kbd>Ctrl ↵</kbd>
             </button>
           </div>
         </section>
         <section class="panel outputPanel" aria-label="Generated output">
           <div class="head">
-            <span class="tile"><i data-i="layers-3"></i></span>
-            <h2>Generated output</h2>
+            <span class="tile"><i data-i="square-terminal"></i></span>
+            <h2>Generated SDK</h2>
             <div class="grow"></div>
             <button class="download" id="download" disabled>
               <i data-i="download"></i>Download ZIP
             </button>
           </div>
-          <div class="tabs">
+          <div class="tabs outputTabs">
             <button class="selected" data-tab="client">
-              <i data-i="code-xml"></i>SDK
+              <i data-i="code-xml"></i>Client
             </button>
+            <button data-tab="models"><i data-i="braces"></i>Models</button>
             <button data-tab="auth"><i data-i="shield-check"></i>Auth</button>
             <button data-tab="test"><i data-i="flask-conical"></i>Tests</button>
             <button data-tab="all">
-              <i data-i="folder-closed"></i>All files<span id="count"></span>
+              <i data-i="folder-closed"></i>Files<span id="count"></span>
             </button>
           </div>
           <div class="outputContent">

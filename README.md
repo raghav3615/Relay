@@ -11,7 +11,40 @@ npm ci
 npm start
 ```
 
-Open [the studio](http://127.0.0.1:4173). The initial Orbit example is generated locally. Paste text, drag a file into the editor, or import a direct HTTPS URL with browser CORS access. Select a language and authentication strategy, then use **Generate integration** or Ctrl+Enter. Review **All files** and **View details** before downloading. **History** holds the last ten manual generations in memory until reload.
+Open [the studio](http://127.0.0.1:4173). Dark mode is the default. The sun and moon button saves your preference in this browser. The initial Orbit example is generated locally. Paste text, drag a file into the editor, or import a direct HTTPS URL with browser CORS access. Select a language and authentication strategy, then use **Generate integration** or Ctrl+Enter. Review **All files** and **View details** before downloading. **History** holds the last ten manual generations in memory until reload.
+
+## Deploy
+
+The default deployment generates SDKs inside a browser worker. OpenAPI and structured Markdown stay in that browser. It can run with no provider configuration. AI extraction is opt-in and needs the Node service.
+
+### Docker
+
+```sh
+docker compose up --build --detach --wait
+```
+
+Open [the containerized studio](http://127.0.0.1:8080). Compose binds only to the local interface. Set `RELAY_PORT` if the port is in use. Use `docker compose logs relay` for logs and `docker compose down` to stop it. The image runs as the Node user. Compose also makes the filesystem read-only, drops Linux capabilities and limits memory to 768 MB.
+
+For a cloud container service, build the [Dockerfile](Dockerfile) from the repository root. Route incoming traffic to port 8080 or specify `PORT`. Terminate HTTPS at your load balancer. Use `GET /healthz` as the health check. A ready process returns HTTP 200 and `{"status":"ok"}`.
+
+### Node or static hosting
+
+Run `npm ci --include=dev --ignore-scripts` and `npm run build` in the build stage. The resulting `dist` directory is self-contained. Keep both `.mjs` files and `public` together. Set `NODE_ENV=production` and start `node dist/server.mjs` from the project root, or `node server.mjs` from the extracted production ZIP. The default Node port is 4173. Static hosts can serve only `dist/public` at the domain root, with no server API or AI extraction.
+
+### Hosted AI and API access
+
+Server generation is disabled by default in production. Set these variables in your deployment's secret manager and restart the service to enable it.
+
+| Variable | Value |
+| --- | --- |
+| `RELAY_PUBLIC_ORIGIN` | The exact HTTPS origin, such as `https://relay.example.com`. Configure the reverse proxy to preserve the original Host header. |
+| `RELAY_ACCESS_TOKEN` | A private random studio token, distinct from the provider key. Generate one with `node -p "require('node:crypto').randomBytes(32).toString('hex')"`. |
+| `RELAY_AI_KEY` | The provider key, if the provider requires one. Compose passes this explicit variable. |
+| `RELAY_AI_URL` and `RELAY_AI_MODEL` | Optional custom chat completions endpoint and model. Leave the URL unset for the default endpoint. |
+
+Use the **Local mode** menu to enable AI and enter the studio token. The browser keeps this token in memory. Direct API callers should send `Authorization: Bearer <studio-token>`. Never distribute the provider key to users. The studio UI and browser-only generation remain accessible without the token. Use an identity-aware proxy if you need to restrict the entire site.
+
+The service accepts two concurrent generation requests and up to 30 per minute per process. Set proxy timeouts above 100 seconds for AI requests. Add per-user quotas at your gateway for larger deployments. Avoid logging request bodies or authorization headers. Use the last working container image or production ZIP to roll back a release.
 
 ## CLI
 
@@ -56,4 +89,4 @@ The generated tests start temporary loopback servers and send actual HTTP reques
 
 `npm test` generates clients from JSON, YAML, Markdown and a mixed-auth contract, type-checks with TypeScript and Pyright, and runs the generated suites. It also exercises the CLI, local HTTP service, input failures and model adapter with a simulated provider. Set `PYTHON` to a Python executable if `python` is unavailable. `npm run dev` restarts the server on code changes.
 
-The local HTTP service binds to loopback. `POST /api/generate` accepts JSON with `source`, `language`, `auth`, `apiKeyName` and `ai`. Only `source` is required. It returns a filename-to-content map under `files`, plus endpoint summaries and warnings. `GET /api/status` reports AI availability. The studio keeps credentials on the server and constructs ZIP files in the browser. Do not expose this local development service to the public internet.
+The local HTTP service binds to loopback. `POST /api/generate` accepts JSON with `source`, `language`, `auth`, `apiKeyName` and `ai`. Only `source` is required. It returns a filename-to-content map under `files`, plus endpoint summaries and warnings. `GET /api/status` reports AI availability. The studio keeps credentials on the server and constructs ZIP files in the browser. Use the production configuration above when deploying.

@@ -7,10 +7,14 @@
     "node": ">=22.18"
   },
   "scripts": {
-    "start": "node --env-file-if-exists=.env server.js",
-    "dev": "node --env-file-if-exists=.env --watch server.js",
+    "start": "node --env-file-if-exists=.env dist/server.mjs",
+    "dev": "node --env-file-if-exists=.env dev.js",
     "generate": "node --env-file-if-exists=.env cli.js",
-    "test": "node --test test/*.test.js"
+    "test": "node --test test/*.test.js",
+    "build": "node build.js",
+    "prestart": "npm run build",
+    "pretest": "npm run build",
+    "preview": "node --env-file-if-exists=.env dist/server.mjs"
   },
   "dependencies": {
     "@fontsource-variable/inter": "^5.2.6",
@@ -24,6 +28,7 @@
   },
   "devDependencies": {
     "@playwright/cli": "0.1.27",
+    "esbuild": "^0.28.2",
     "pyright": "^1.1.414"
   }
 }

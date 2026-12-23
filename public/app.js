@@ -9,6 +9,23 @@ const esc = (v) =>
 const icon = (name) =>
   `<svg class="${name === "chevron-down" ? name : "icon-" + name}" aria-hidden="true"><use href="/icons.svg#${name}"></use></svg>`;
 for (const i of $$("[data-i]")) i.outerHTML = icon(i.dataset.i);
+const theme = $("#theme");
+function renderTheme() {
+  const dark = document.documentElement.dataset.theme === "dark";
+  theme.innerHTML = icon(dark ? "sun" : "moon");
+  theme.title = dark ? "Switch to light theme" : "Switch to dark theme";
+  theme.setAttribute("aria-label", theme.title);
+}
+renderTheme();
+theme.onclick = () => {
+  const root = document.documentElement;
+  root.dataset.theme = root.dataset.theme === "dark" ? "light" : "dark";
+  renderTheme();
+  try {
+    localStorage.setItem("relay.theme", root.dataset.theme);
+  } catch {}
+};
+let accessToken = "";
 const source = $("#source"),
   lang = $("#language"),
   auth = $("#auth"),
@@ -32,7 +49,9 @@ const args = () => ({
   apiKeyName: $("#keyName").value,
   ai,
 });
-const same = () => result && JSON.stringify(args()) === JSON.stringify(latest);
+const same = () =>
+  result &&
+  Object.entries(args()).every(([key, value]) => latest[key] === value);
 const countLines = (s) => s.split("\n").length;
 const numbers = (s) =>
   Array.from({ length: countLines(s) }, (_, i) => i + 1).join("\n");
@@ -123,9 +142,9 @@ function update() {
     icon("braces") +
     (text
       ? { json: "JSON", yaml: "YAML", text: "Text / Markdown" }[type] +
-        " &nbsp;·&nbsp; " +
+        "<small>" +
         countLines(raw) +
-        " lines"
+        " lines</small>"
       : "JSON, YAML, Markdown");
   sync();
   status();
@@ -137,7 +156,10 @@ function setSource(value) {
 }
 source.oninput = update;
 source.onscroll = sync;
-$("#paste").onclick = () => source.focus();
+$("#paste").onclick = () => {
+  source.focus();
+  source.select();
+};
 $("#clear").onclick = () => {
   setSource("");
   source.focus();
@@ -238,6 +260,7 @@ async function example(name, initial = false) {
     const text = await res.text();
     if (initial && source.value) return;
     ai = false;
+    accessToken = "";
     auth.value = "auto";
     setSource(text);
     config();
@@ -284,12 +307,21 @@ function show(key) {
   if (!result) return;
   const files = Object.keys(result.files);
   file = key;
-  active = key === files[2] ? "auth" : key === files[3] ? "test" : "client";
+  active =
+    key === files[1]
+      ? "models"
+      : key === files[2]
+        ? "auth"
+        : key === files[3]
+          ? "test"
+          : "client";
   $("#viewer").hidden = false;
   $(".fileList").hidden = true;
   $("#empty").hidden = true;
-  for (const b of $$("[data-tab]"))
+  for (const b of $$("[data-tab]")) {
     b.classList.toggle("selected", b.dataset.tab === active);
+    b.setAttribute("aria-pressed", b.dataset.tab === active);
+  }
   $("#filename").innerHTML = badge(key) + esc(key) + icon("chevron-down");
   $("#fileMenu").innerHTML = files
     .map(
@@ -318,11 +350,15 @@ for (const b of $$("[data-tab]"))
     if (!result) return;
     const files = Object.keys(result.files);
     if (b.dataset.tab !== "all")
-      return show(files[{ client: 0, auth: 2, test: 3 }[b.dataset.tab]]);
+      return show(
+        files[{ client: 0, models: 1, auth: 2, test: 3 }[b.dataset.tab]],
+      );
     $("#viewer").hidden = true;
     $(".fileList").hidden = false;
-    for (const el of $$("[data-tab]"))
+    for (const el of $$("[data-tab]")) {
       el.classList.toggle("selected", el === b);
+      el.setAttribute("aria-pressed", el === b);
+    }
     $(".fileList").innerHTML = files
       .map(
         (key, i) =>
@@ -356,6 +392,54 @@ function render() {
   show(Object.keys(result.files)[0]);
   status();
 }
+function generateLocally(request) {
+  return new Promise((resolve, reject) => {
+    const worker = new Worker("/generator.js");
+    const finish = (result, error) => {
+      clearTimeout(timer);
+      worker.terminate();
+      if (error) reject(new Error(error));
+      else resolve(result);
+    };
+    const timer = setTimeout(
+      () =>
+        finish(
+          null,
+          "Processing took too long. Split your document into smaller sections.",
+        ),
+      30000,
+    );
+    worker.onerror = () =>
+      finish(
+        null,
+        "Could not start the generator. Reload the studio and try again.",
+      );
+    worker.onmessage = ({ data }) => finish(data.result, data.error);
+    worker.postMessage(request);
+  });
+}
+async function generateWithAI(request) {
+  const headers = { "Content-Type": "application/json" };
+  if (provider.requiresToken) headers.Authorization = "Bearer " + accessToken;
+  const response = await fetch("/api/generate", {
+    method: "POST",
+    headers,
+    body: JSON.stringify(request),
+    signal: AbortSignal.timeout(105000),
+  });
+  const data = await response.json().catch(() => ({}));
+  if (response.status === 401) {
+    accessToken = "";
+    ai = false;
+    config();
+    throw Error(
+      "Access denied. Enable AI extraction again with a valid studio access token.",
+    );
+  }
+  if (!response.ok)
+    throw Error(data.error || "The AI provider is unavailable.");
+  return data;
+}
 async function generate(save = true) {
   if (busy) return;
   busy = true;
@@ -363,17 +447,13 @@ async function generate(save = true) {
   const request = args();
   gen.querySelector("span").textContent = "Generating…";
   try {
-    const res = await fetch("/api/generate", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(request),
-    });
-    const data = await res.json();
-    if (!res.ok) throw Error(data.error || "Unable to generate the SDK.");
+    const data = await (request.ai
+      ? generateWithAI(request)
+      : generateLocally(request));
     latest = request;
     result = data;
     render();
-    if (save) {
+    if (save && same()) {
       historyItems.unshift({
         latest,
         result,
@@ -397,7 +477,7 @@ async function generate(save = true) {
     );
   } finally {
     busy = false;
-    gen.querySelector("span").textContent = "Generate integration";
+    gen.querySelector("span").textContent = "Generate SDK";
     status();
   }
 }
@@ -430,7 +510,7 @@ $("#history").onclick = () => {
       lang.value = latest.language;
       auth.value = latest.auth;
       $("#keyName").value = latest.apiKeyName;
-      ai = latest.ai;
+      ai = latest.ai && (!provider.requiresToken || !!accessToken);
       setSource(latest.source);
       config();
       render();
@@ -467,19 +547,26 @@ Python 3.11+       python -m unittest -v</pre>`,
 $("#mode").onclick = () => {
   dialog(
     "Documentation processing",
-    `<p>Local mode reads OpenAPI and structured Markdown on this computer.</p>
+    `<p>Local mode processes OpenAPI and structured Markdown in this browser.</p>
   <h3>AI extraction</h3>${provider.enabled ? "<p>Generating in AI mode sends your source to <strong>" + esc(provider.provider) + "</strong> using " + esc(provider.model) + ". Remove credentials and sensitive information first. Review the extracted openapi.json before using the SDK.</p>" : "<p>For unstructured docs, configure an OpenAI-compatible provider in the server environment and restart Relay. See the project README for details.</p><pre>OPENAI_API_KEY=…\n\n# Or use a custom provider\nRELAY_AI_URL=…\nRELAY_AI_MODEL=…\nRELAY_AI_KEY=…</pre>"}
+  ${provider.requiresToken && !ai ? '<label>Studio access token<input id="accessToken" type="password" autocomplete="off" required></label>' : ""}
   <button class="primary" id="switchMode">${ai ? "Use local mode" : provider.enabled ? "Enable AI extraction" : "Continue in local mode"}</button>`,
   );
   $("#switchMode").onclick = () => {
+    if ($("#accessToken")) {
+      accessToken = $("#accessToken").value.trim();
+      if (!accessToken) return $("#accessToken").reportValidity();
+      $("#accessToken").value = "";
+    } else accessToken = "";
     ai = provider.enabled && !ai;
     config();
     modal.close();
   };
 };
 empty();
-fetch("/api/status")
-  .then((r) => r.json())
-  .then((data) => (provider = data))
-  .catch(() => toast("Unable to read server settings."));
+if (document.querySelector('meta[name="relay-api"]'))
+  fetch("/api/status")
+    .then((r) => r.json())
+    .then((data) => (provider = data))
+    .catch(() => toast("Unable to read server settings."));
 example("orbit.yaml", true);

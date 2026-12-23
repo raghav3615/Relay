@@ -1,0 +1,18 @@
+services:
+  relay:
+    build: .
+    image: relay-studio:local
+    environment:
+      RELAY_PUBLIC_ORIGIN: ${RELAY_PUBLIC_ORIGIN:-}
+      RELAY_ACCESS_TOKEN: ${RELAY_ACCESS_TOKEN:-}
+      RELAY_AI_MODEL: ${RELAY_AI_MODEL:-}
+      RELAY_AI_KEY: ${RELAY_AI_KEY:-}
+      RELAY_AI_URL: ${RELAY_AI_URL:-}
+    ports:
+      - "127.0.0.1:${RELAY_PORT:-8080}:8080"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+    mem_limit: 768m
+    restart: on-failure:3

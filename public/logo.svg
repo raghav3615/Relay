@@ -1,6 +1,5 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 40">
-<defs><linearGradient id="a" x2=".7" y2="1"><stop stop-color="#9776ff"/><stop offset="1" stop-color="#592de9"/></linearGradient></defs>
-<path fill="url(#a)" d="M4 12Q2 10 5 8L17 1.8Q20 .3 23 1.8L35 8Q38 10 35 12L22 19Q20 20 18 19Z"/>
-<path fill="#6a40f8" d="m3 17 5-2.7 10 5.5q2 1 4 0l10-5.5 5 2.7q2 1.5 0 3L22 28q-2 1-4 0L3 20q-2-1.5 0-3Z"/>
-<path fill="#5125da" d="m3 26 5-2.7 10 5.5q2 1 4 0l10-5.5 5 2.7q2 1.5 0 3L22 37q-2 1-4 0L3 29q-2-1.5 0-3Z"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 36 36" fill="none">
+<defs><linearGradient id="m" x1="0" x2="1" y1=".2" y2=".9"><stop stop-color="#83ffe2"/><stop offset="1" stop-color="#14c5a0"/></linearGradient></defs>
+<path fill="url(#m)" d="M8 3h14c12.4 0 15.4 16.7 3.3 21L33 33h-9.7L10.8 18H22c5.6 0 5.6-8 0-8H3z"/>
+<path fill="#32d5b0" d="M3 13h6.2l5.1 6L3 33V22.8l3.4-4.1L3 15z"/>
 </svg>

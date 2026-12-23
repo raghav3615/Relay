@@ -1,144 +1,291 @@
 import { createServer } from "node:http";
 import { readFile } from "node:fs/promises";
-import { extname } from "node:path";
+import { extname, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
-import { generate } from "./lib/generate.js";
-import { InputError, provider } from "./lib/input.js";
+import { Worker } from "node:worker_threads";
+import { createHash, timingSafeEqual } from "node:crypto";
+import { gzipSync } from "node:zlib";
+import { provider, InputError } from "./lib/input.js";
 
-const assets = {
-  "/": "public/index.html",
-  "/app.js": "public/app.js",
-  "/style.css": "public/style.css",
-  "/logo.svg": "public/logo.svg",
-  "/flow.svg": "public/flow.svg",
-  "/inter.woff2":
-    "node_modules/@fontsource-variable/inter/files/inter-latin-wght-normal.woff2",
-  "/mono.woff2":
-    "node_modules/@fontsource/jetbrains-mono/files/jetbrains-mono-latin-400-normal.woff2",
-  "/zip.js": "node_modules/fflate/umd/index.js",
-  "/prism.js": "node_modules/prismjs/prism.js",
-};
-for (const syntax of ["typescript", "python", "json", "yaml"])
-  assets["/" + syntax + ".js"] =
-    "node_modules/prismjs/components/prism-" + syntax + ".min.js";
-for (const file of ["orbit.yaml", "weather.md", "catalog.json"])
-  assets["/examples/" + file] = "examples/" + file;
+const root = new URL(
+  typeof RELAY_BUNDLE !== "undefined" ? "./" : "./dist/",
+  import.meta.url,
+);
 const mime = {
   ".html": "text/html",
-  ".css": "text/css",
   ".js": "text/javascript",
-  ".woff2": "font/woff2",
+  ".css": "text/css",
   ".svg": "image/svg+xml",
+  ".woff2": "font/woff2",
 };
-const icons =
-  "panels-top-left history settings book-open file-code-2 chevron-down upload link-2 clipboard-paste sparkles shield-check code-xml flask-conical folder-closed copy maximize-2 minimize-2 download circle-check x plus trash-2 arrow-up-right circle-alert file-text braces key-round lock-keyhole globe arrow-right terminal panels-left-bottom layers-3 list-tree check loader-circle chevron-right files file-up clock-3 wand-sparkles bot square-terminal".split(
-    " ",
-  );
-async function sprite() {
-  const parts = await Promise.all(
-    icons.map(async (name) => {
-      const data = await readFile(
-        new URL(
-          "./node_modules/lucide-static/icons/" + name + ".svg",
-          import.meta.url,
-        ),
-        "utf8",
-      );
-      return (
-        '<symbol viewBox="0 0 24 24" id="' +
-        name +
-        '">' +
-        data
-          .split("<svg")[1]
-          .split(">")
-          .slice(1)
-          .join(">")
-          .replace("</svg>", "</symbol>")
-      );
-    }),
-  );
-  return '<svg xmlns="http://www.w3.org/2000/svg">' + parts.join("") + "</svg>";
+const routes = new Set([
+  "/",
+  "/app.js",
+  "/theme.js",
+  "/generator.js",
+  "/style.css",
+  "/icons.svg",
+  "/notices.txt",
+  "/logo.svg",
+  "/flow.svg",
+  "/inter.woff2",
+  "/mono.woff2",
+  "/prism.js",
+  "/typescript.js",
+  "/python.js",
+  "/json.js",
+  "/yaml.js",
+  "/zip.js",
+  "/examples/orbit.yaml",
+  "/examples/weather.md",
+  "/examples/catalog.json",
+]);
+const cache = new Map();
+const security = {
+  "Content-Security-Policy":
+    "default-src 'self'; connect-src 'self' https:; worker-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'",
+  "X-Content-Type-Options": "nosniff",
+  "X-Frame-Options": "DENY",
+  "Permissions-Policy": "camera=(), microphone=(), geolocation=()",
+  "Referrer-Policy": "no-referrer",
+  "Cross-Origin-Resource-Policy": "same-origin",
+};
+const digest = (value) => createHash("sha256").update(value).digest();
+async function asset(path) {
+  if (cache.has(path)) return cache.get(path);
+  const file = path === "/" ? "index.html" : path.slice(1);
+  let data = await readFile(new URL("public/" + file, root));
+  if (path === "/")
+    data = Buffer.from(
+      data
+        .toString()
+        .replace("<head>", '<head><meta name="relay-api" content="enabled">'),
+    );
+  const type = mime[extname(file)] || "text/plain";
+  const entry = {
+    data,
+    type,
+    compressed:
+      type !== "font/woff2" && data.length > 800 ? gzipSync(data) : null,
+    etag: 'W/"' + digest(data).toString("hex") + '"',
+  };
+  cache.set(path, entry);
+  return entry;
 }
-let symbols;
-export function studio(config = provider()) {
-  return createServer(async (req, res) => {
-    const host = req.headers.host;
-    const send = (status, body, type = "application/json") => {
-      res.writeHead(status, {
-        "Content-Type":
-          type + (type.startsWith("font") ? "" : "; charset=utf-8"),
-        "Cache-Control":
-          status === 200 && type !== "application/json" && type !== "text/html"
-            ? "no-cache"
-            : "no-store",
-        "X-Content-Type-Options": "nosniff",
-        "Referrer-Policy": "no-referrer",
-        "Content-Security-Policy":
-          "default-src 'self'; connect-src 'self' https:; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; style-src 'self' 'unsafe-inline'; form-action 'none'",
-      });
-      res.end(type === "application/json" ? JSON.stringify(body) : body);
-    };
-    try {
-      if (
-        !["localhost", "127.0.0.1"].some(
-          (h) => host === h + ":" + req.socket.localPort,
-        ) ||
-        (req.headers.origin && req.headers.origin !== "http://" + host)
-      )
-        return send(403, { error: "Use the local Relay address." });
+
+export function settings(env = process.env) {
+  const host =
+    env.HOST || (env.NODE_ENV === "production" ? "0.0.0.0" : "127.0.0.1");
+  const origin = env.RELAY_PUBLIC_ORIGIN
+    ? new URL(env.RELAY_PUBLIC_ORIGIN)
+    : null;
+  if (
+    origin &&
+    (origin.protocol !== "https:" ||
+      origin.username ||
+      origin.password ||
+      origin.pathname !== "/" ||
+      origin.search ||
+      origin.hash)
+  )
+    throw Error("RELAY_PUBLIC_ORIGIN must be an HTTPS origin without a path.");
+  const exposed =
+    !!origin ||
+    env.NODE_ENV === "production" ||
+    !["localhost", "127.0.0.1", "::1"].includes(host);
+  const token = env.RELAY_ACCESS_TOKEN || "";
+  if (token && (token.length < 32 || !/^[!-~]+$/.test(token)))
+    throw Error(
+      "Use a studio token with at least 32 printable ASCII characters and no spaces.",
+    );
+  if (exposed && token && !origin)
+    throw Error("Configure RELAY_PUBLIC_ORIGIN for a hosted API.");
+  return { host, origin: origin?.origin, exposed, token };
+}
+
+function execute(request, config, signal) {
+  return new Promise((resolve, reject) => {
+    const worker = new Worker(new URL("server-worker.mjs", root), {
+      workerData: { request, config },
+      env: {},
+      resourceLimits: { maxOldGenerationSizeMb: 192, stackSizeMb: 4 },
+    });
+    let done = false;
+    function finish(error, result) {
+      if (done) return;
+      done = true;
+      clearTimeout(timer);
+      signal.removeEventListener("abort", cancel);
+      worker.terminate();
+      if (error) reject(error);
+      else resolve(result);
+    }
+    const cancel = () => finish(new InputError("Request cancelled."));
+    const timer = setTimeout(
+      () =>
+        finish(new InputError("Generation timed out. Try a smaller contract.")),
+      request.ai ? 100000 : 25000,
+    );
+    signal.addEventListener("abort", cancel, { once: true });
+    worker.once("message", (msg) =>
+      finish(msg.error ? new InputError(msg.error) : null, msg.result),
+    );
+    worker.once("error", (error) => finish(error));
+    worker.once("exit", () => finish(new Error("Worker stopped")));
+  });
+}
+
+export function studio(config = provider(), options = settings({})) {
+  const { origin, exposed, token } = options;
+  if (token && token === config.key)
+    throw Error("Choose a studio token different from the provider API key.");
+  const serveAPI = !exposed || !!token;
+  const enabled = serveAPI && !!config.enabled;
+  let active = 0,
+    windowStart = Date.now(),
+    requests = 0;
+  const server = createServer(
+    { requestTimeout: 30000, headersTimeout: 15000, keepAliveTimeout: 5000 },
+    async (req, res) => {
       const path = req.url.split("?")[0];
-      if (req.method === "GET") {
-        if (path === "/api/status")
+      for (const [k, v] of Object.entries(security)) res.setHeader(k, v);
+      if (origin)
+        res.setHeader("Strict-Transport-Security", "max-age=31536000");
+      const send = (status, body) => {
+        if (res.destroyed) return;
+        res.writeHead(status, {
+          "Content-Type": "application/json; charset=utf-8",
+          "Cache-Control": "no-store",
+        });
+        res.end(JSON.stringify(body));
+      };
+      try {
+        const get = req.method === "GET" || req.method === "HEAD";
+        if (get && path === "/healthz") return send(200, { status: "ok" });
+        const host = req.headers.host;
+        if (
+          !host ||
+          (origin
+            ? host !== new URL(origin).host
+            : !exposed &&
+              !["localhost", "127.0.0.1", "[::1]"].some(
+                (h) => host === h + ":" + req.socket.localPort,
+              )) ||
+          (req.headers.origin &&
+            req.headers.origin !== (origin || "http://" + host) &&
+            !(exposed && !origin && req.headers.origin === "https://" + host))
+        )
+          return send(403, { error: "Unexpected host or origin." });
+        if (get && path === "/api/status")
           return send(200, {
-            enabled: config.enabled,
-            model: config.enabled ? config.model : null,
-            provider: config.enabled ? new URL(config.url).hostname : null,
+            enabled,
+            requiresToken: enabled && !!token,
+            model: enabled ? config.model : null,
+            provider: enabled ? new URL(config.url).hostname : null,
           });
-        if (path === "/icons.svg")
-          return send(200, (symbols ??= await sprite()), "image/svg+xml");
-        if (Object.hasOwn(assets, path)) {
-          const file = assets[path];
-          return send(
-            200,
-            await readFile(new URL(file, import.meta.url)),
-            mime[extname(file)] || "text/plain",
-          );
+        if (get && routes.has(path)) {
+          const { type, data, compressed, etag } = await asset(path);
+          res.setHeader("ETag", etag);
+          res.setHeader("Vary", "Accept-Encoding");
+          res.setHeader("Cache-Control", "no-cache");
+          if (req.headers["if-none-match"] === etag) {
+            res.writeHead(304);
+            return res.end();
+          }
+          const gzip =
+            compressed && /\bgzip\b/.test(req.headers["accept-encoding"] || "");
+          const content = gzip ? compressed : data;
+          if (gzip) res.setHeader("Content-Encoding", "gzip");
+          res.writeHead(200, {
+            "Content-Length": content.length,
+            "Content-Type":
+              type + (type.startsWith("font") ? "" : "; charset=utf-8"),
+          });
+          return res.end(content);
         }
-      }
-      if (req.method === "POST" && path === "/api/generate") {
+        if (req.method !== "POST" || path !== "/api/generate")
+          return send(404, { error: "Not found." });
+        if (!serveAPI)
+          return send(403, { error: "Server generation is disabled." });
+        if (
+          token &&
+          !timingSafeEqual(
+            digest(req.headers.authorization || ""),
+            digest("Bearer " + token),
+          )
+        )
+          return send(401, {
+            error: "Missing or invalid studio access token.",
+          });
         if (req.headers["content-type"]?.split(";")[0] !== "application/json")
           return send(415, { error: "Send application/json." });
-        const chunks = [];
-        let size = 0;
-        for await (const chunk of req) {
-          size += chunk.length;
-          if (size > 3000000) return send(413, { error: "Request too large." });
-          chunks.push(chunk);
+        if (Date.now() - windowStart >= 60000) {
+          windowStart = Date.now();
+          requests = 0;
         }
-        let args;
+        if (active >= 2 || ++requests > 30) {
+          res.setHeader("Retry-After", "60");
+          return send(429, {
+            error: "The studio is busy. Retry in one minute.",
+          });
+        }
+        active++;
         try {
-          args = JSON.parse(Buffer.concat(chunks));
-        } catch {
-          throw new InputError("Expected JSON input.");
+          const chunks = [];
+          let size = 0;
+          for await (const chunk of req) {
+            size += chunk.length;
+            if (size > 3000000)
+              return send(413, { error: "Request too large." });
+            chunks.push(chunk);
+          }
+          let request;
+          try {
+            request = JSON.parse(Buffer.concat(chunks));
+          } catch {
+            throw new InputError("Expected JSON input.");
+          }
+          if (typeof request?.source !== "string")
+            throw new InputError("Source text is required.");
+          const controller = new AbortController();
+          res.once("close", () => controller.abort());
+          return send(200, await execute(request, config, controller.signal));
+        } finally {
+          active--;
         }
-        if (!args || typeof args.source !== "string")
-          throw new InputError("Source text is required.");
-        return send(200, await generate(args, config));
+      } catch (error) {
+        if (error instanceof InputError)
+          return send(400, { error: error.message });
+        console.error("Relay request failed", error.code || error.name);
+        send(500, { error: "Could not process this request." });
       }
-      send(404, { error: "Not found." });
-    } catch (e) {
-      if (e instanceof InputError) return send(400, { error: e.message });
-      console.error(e.message);
-      send(500, { error: "Could not process this request." });
-    }
-  });
+    },
+  );
+  server.maxRequestsPerSocket = 200;
+  return server;
 }
 if (
   process.argv[1] &&
-  import.meta.url === pathToFileURL(process.argv[1]).href
+  import.meta.url === pathToFileURL(resolve(process.argv[1])).href
 ) {
-  const server = studio();
-  server.listen(Number(process.env.PORT || 4173), "127.0.0.1", () =>
-    console.log("Relay studio → http://127.0.0.1:" + server.address().port),
+  const options = settings();
+  const config = provider();
+  if (options.exposed && config.enabled && !options.token)
+    throw Error(
+      "Configure RELAY_ACCESS_TOKEN and RELAY_PUBLIC_ORIGIN before enabling hosted AI.",
+    );
+  const server = studio(config, options);
+  server.listen(Number(process.env.PORT || 4173), options.host, () =>
+    console.log(
+      "Relay studio → " +
+        (options.origin ||
+          "http://" + options.host + ":" + server.address().port),
+    ),
   );
+  const shutdown = () => {
+    server.close(() => process.exit(0));
+    setTimeout(() => process.exit(1), 105000).unref();
+  };
+  process.once("SIGTERM", shutdown);
+  process.once("SIGINT", shutdown);
 }

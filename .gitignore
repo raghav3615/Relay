@@ -6,5 +6,6 @@ output/
 __pycache__/
 *.pyc
 dist/
-.github/
-test/
+.env.*
+!.env.example
+.vercel/

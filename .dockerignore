@@ -1,0 +1,14 @@
+**
+!Dockerfile
+!package.json
+!package-lock.json
+!server.js
+!build.js
+!lib/
+!lib/**
+!templates/
+!templates/**
+!public/
+!public/**
+!examples/
+!examples/**
