@@ -1,11 +1,26 @@
+# Dependencies and generated files
 node_modules/
-.env
-output/
-.playwright-cli/
-*.log
+/dist/
+/output/
+/coverage/
+/.vercel/
+
+# Local development and verification
+/.github/workflows/
+/workflows/
+/test/
+/tests/
+/examples/
+/.playwright-cli/
+/playwright-report/
+/test-results/
 __pycache__/
 *.pyc
-dist/
+*.log
+
+# Local configuration
+.env
 .env.*
 !.env.example
-.vercel/
+.DS_Store
+Thumbs.db

@@ -36,9 +36,6 @@ const routes = new Set([
   "/json.js",
   "/yaml.js",
   "/zip.js",
-  "/examples/orbit.yaml",
-  "/examples/weather.md",
-  "/examples/catalog.json",
 ]);
 const cache = new Map();
 const security = {

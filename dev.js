@@ -24,7 +24,7 @@ async function rebuild() {
     });
   });
 }
-for (const dir of ["lib", "templates", "examples", "public"])
+for (const dir of ["lib", "templates", "public"])
   watch(dir, rebuild);
 for (const file of ["server.js", "build.js"]) watch(file, rebuild);
 process.on("exit", () => server?.kill());

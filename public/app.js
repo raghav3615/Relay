@@ -253,21 +253,148 @@ function config() {
   status();
 }
 auth.onchange = lang.onchange = $("#keyName").oninput = config;
-async function example(name, initial = false) {
-  try {
-    const res = await fetch("/examples/" + name);
-    if (!res.ok) throw Error("Could not load example.");
-    const text = await res.text();
-    if (initial && source.value) return;
-    ai = false;
-    accessToken = "";
-    auth.value = "auto";
-    setSource(text);
-    config();
-    if (initial) await generate(false);
-  } catch (e) {
-    toast(e.message);
+const starters = {
+  "orbit.yaml": `openapi: 3.0.3
+info:
+  title: Orbit API
+  version: 1.0.0
+  description: Manage projects and tasks.
+
+servers:
+  - url: https://api.orbit.example/v1
+
+security:
+  - bearerAuth: []
+
+paths:
+  /projects:
+    get:
+      operationId: listProjects
+      parameters:
+        - { in: query, name: limit, schema: { type: integer, default: 20 } }
+      responses:
+        '200':
+          description: Projects
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/Project' }
+    post:
+      operationId: createProject
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/NewProject' }
+      responses:
+        '201': { $ref: '#/components/responses/Project' }
+  /projects/{projectId}:
+    parameters:
+      - { $ref: '#/components/parameters/ProjectId' }
+    get:
+      operationId: getProject
+      responses:
+        '200': { $ref: '#/components/responses/Project' }
+    delete:
+      operationId: deleteProject
+      responses:
+        '204': { description: Deleted }
+  /projects/{projectId}/tasks:
+    get:
+      operationId: listTasks
+      parameters:
+        - { $ref: '#/components/parameters/ProjectId' }
+      responses:
+        '200':
+          description: Tasks
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/Task' }
+
+components:
+  securitySchemes:
+    bearerAuth: { type: http, scheme: bearer }
+  parameters:
+    ProjectId: { in: path, name: projectId, required: true, schema: { type: string } }
+  responses:
+    Project:
+      description: Project details
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Project' }
+  schemas:
+    Project:
+      type: object
+      required: [id, name]
+      properties:
+        id: { type: string }
+        name: { type: string }
+        archived: { type: boolean }
+    NewProject:
+      type: object
+      required: [name]
+      properties:
+        name: { type: string }
+    Task:
+      type: object
+      required: [id, title, status]
+      properties:
+        id: { type: string }
+        title: { type: string }
+        status: { type: string, enum: [todo, active, done] }`,
+  "catalog.json": `{
+  "openapi": "3.1.0",
+  "info": { "title": "Catalog API", "version": "2.0" },
+  "servers": [{ "url": "https://catalog.example/api" }],
+  "paths": {
+    "/products/{id}": {
+      "get": {
+        "operationId": "findProduct",
+        "parameters": [
+          { "name": "id", "in": "path", "required": true, "schema": { "type": "integer" } }
+        ],
+        "responses": {
+          "200": {
+            "description": "Product details",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["id", "price"],
+                  "properties": {
+                    "id": { "type": "integer" },
+                    "price": { "type": "number" }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
   }
+}`,
+  "weather.md": `# Weather API
+Base URL: https://weather.example/v2
+Authentication: API key in header X-API-Key
+
+## GET /forecast/{city}
+Query: days (integer), units (string)
+Response 200: {"city": "London", "days": [{"high": 17.5, "rain": false}]}
+
+## POST /alerts
+Request: {"city": "London", "threshold": 25}
+Response 201: {"id": "123", "active": true}`,
+};
+function example(name) {
+  ai = false;
+  accessToken = "";
+  auth.value = "auto";
+  setSource(starters[name]);
+  config();
 }
 for (const el of $$("[data-example]"))
   el.onclick = () => example(el.dataset.example);
@@ -569,4 +696,9 @@ if (document.querySelector('meta[name="relay-api"]'))
     .then((r) => r.json())
     .then((data) => (provider = data))
     .catch(() => toast("Unable to read server settings."));
-example("orbit.yaml", true);
+if (source.value) {
+  update();
+} else {
+  example("orbit.yaml");
+  generate(false);
+}

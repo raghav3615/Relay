@@ -18,8 +18,6 @@ const assets = {
 for (const syntax of ["typescript", "python", "json", "yaml"])
   assets["/" + syntax + ".js"] =
     "node_modules/prismjs/components/prism-" + syntax + ".min.js";
-for (const file of ["orbit.yaml", "weather.md", "catalog.json"])
-  assets["/examples/" + file] = "examples/" + file;
 const icons =
   "sun moon panels-top-left history settings book-open file-code-2 chevron-down upload link-2 clipboard-paste sparkles shield-check code-xml flask-conical folder-closed copy maximize-2 minimize-2 download circle-check x plus trash-2 arrow-up-right circle-alert file-text braces key-round lock-keyhole globe arrow-right terminal panels-left-bottom layers-3 list-tree check loader-circle chevron-right files file-up clock-3 wand-sparkles bot square-terminal".split(
     " ",
